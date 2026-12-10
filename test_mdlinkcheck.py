@@ -1,7 +1,9 @@
 """Tests for mdlinkcheck. Run with: python -m unittest -v"""
 
+import email.message
 import tempfile
 import unittest
+import urllib.error
 from pathlib import Path
 
 import mdlinkcheck
@@ -110,6 +112,88 @@ class MainTest(unittest.TestCase):
             readme = Path(tmp) / "README.md"
             readme.write_text("[gone](gone.md)\n", encoding="utf-8")
             self.assertEqual(mdlinkcheck.main(["--no-network", str(readme)]), 1)
+
+
+class FakeResponse:
+    def __init__(self, status=200):
+        self.status = status
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+
+def http_error(code, retry_after=None):
+    headers = email.message.Message()
+    if retry_after is not None:
+        headers["Retry-After"] = str(retry_after)
+    return urllib.error.HTTPError(
+        "https://example.com", code, "error", headers, None
+    )
+
+
+class CheckHttpRetryTest(unittest.TestCase):
+    def test_retries_transient_failure_then_succeeds(self):
+        calls = []
+
+        def opener(request, timeout):
+            calls.append(request.get_method())
+            if len(calls) == 1:
+                raise http_error(503)
+            return FakeResponse(200)
+
+        ok, detail = mdlinkcheck.check_http(
+            "https://example.com", 1.0, retries=2,
+            sleep=lambda s: None, opener=opener,
+        )
+        self.assertTrue(ok)
+        self.assertEqual(detail, "HTTP 200")
+        self.assertEqual(len(calls), 2)
+
+    def test_gives_up_after_retries(self):
+        def opener(request, timeout):
+            raise http_error(503)
+
+        ok, detail = mdlinkcheck.check_http(
+            "https://example.com", 1.0, retries=2,
+            sleep=lambda s: None, opener=opener,
+        )
+        self.assertFalse(ok)
+        self.assertEqual(detail, "HTTP 503")
+
+    def test_permanent_failure_not_retried(self):
+        calls = []
+
+        def opener(request, timeout):
+            calls.append(1)
+            raise http_error(404)
+
+        ok, detail = mdlinkcheck.check_http(
+            "https://example.com", 1.0, retries=2,
+            sleep=lambda s: None, opener=opener,
+        )
+        self.assertFalse(ok)
+        self.assertEqual(detail, "HTTP 404")
+        self.assertEqual(len(calls), 1)
+
+    def test_retry_after_header_respected_and_capped(self):
+        delays = []
+        calls = []
+
+        def opener(request, timeout):
+            calls.append(1)
+            if len(calls) == 1:
+                raise http_error(429, retry_after=60)
+            return FakeResponse(200)
+
+        ok, _ = mdlinkcheck.check_http(
+            "https://example.com", 1.0, retries=1,
+            sleep=delays.append, opener=opener,
+        )
+        self.assertTrue(ok)
+        self.assertEqual(delays, [mdlinkcheck.MAX_RETRY_AFTER])
 
 
 if __name__ == "__main__":

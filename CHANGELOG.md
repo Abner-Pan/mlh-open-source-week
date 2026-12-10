@@ -2,6 +2,16 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.2.0] - 2026-12-10
+
+### Added
+
+- Retry with exponential backoff for transient HTTP failures (429/5xx
+  and network errors), honouring the `Retry-After` header. Permanent
+  failures such as 404/410 are still reported immediately. Configurable
+  with `--retries`. Suggested by a GitHub Copilot code review during
+  MLH Global Hack Week: Open Source Week.
+
 ## [0.1.0] - 2026-12-10
 
 ### Added
