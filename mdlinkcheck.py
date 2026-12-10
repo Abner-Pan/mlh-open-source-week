@@ -23,6 +23,7 @@ import re
 import sys
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from dataclasses import dataclass
 from pathlib import Path
@@ -36,7 +37,7 @@ CODE_BLOCK_RE = re.compile(r"```.*?```", re.DOTALL)
 INLINE_CODE_RE = re.compile(r"`[^`]*`")
 
 SKIP_PREFIXES = ("#", "mailto:", "tel:", "data:", "javascript:")
-USER_AGENT = "mdlinkcheck/0.2 (+https://github.com/Abner-Pan/mlh-open-source-week)"
+USER_AGENT = "mdlinkcheck/0.2.1 (+https://github.com/Abner-Pan/mlh-open-source-week)"
 RETRYABLE_STATUSES = {429, 500, 502, 503, 504}
 MAX_RETRY_AFTER = 10.0  # seconds; cap server-provided Retry-After values
 
@@ -151,8 +152,10 @@ def check_link(
         ok, detail = check_http(url, timeout, retries=retries)
         return LinkResult(source, url, ok, detail)
 
-    # Local path, possibly with an anchor fragment.
-    target = url.split("#", 1)[0]
+    # Local path: parse as a URL so query strings and fragments are not
+    # mistaken for part of the filename, and percent-encoding is decoded
+    # (e.g. "my%20file.md" -> "my file.md").
+    target = urllib.parse.unquote(urllib.parse.urlsplit(url).path)
     if not target:
         return LinkResult(source, url, True, "skipped", skipped=True)
     path = (source.parent / target).resolve()

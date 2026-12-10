@@ -81,6 +81,20 @@ class CheckLinkTest(unittest.TestCase):
         )
         self.assertTrue(result.ok)
 
+    def test_local_file_with_query_and_anchor(self):
+        (self.root / "guide.md").write_text("hi", encoding="utf-8")
+        result = mdlinkcheck.check_link(
+            "guide.md?source=nav#install", self.source, 1.0, network=False
+        )
+        self.assertTrue(result.ok)
+
+    def test_local_file_percent_encoded(self):
+        (self.root / "my file.md").write_text("hi", encoding="utf-8")
+        result = mdlinkcheck.check_link(
+            "my%20file.md", self.source, 1.0, network=False
+        )
+        self.assertTrue(result.ok)
+
     def test_anchor_skipped(self):
         result = mdlinkcheck.check_link("#section", self.source, 1.0, network=True)
         self.assertTrue(result.skipped)

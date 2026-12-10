@@ -2,6 +2,15 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.2.1] - 2026-12-10
+
+### Fixed
+
+- Local links are now parsed as URLs (`urlsplit` + `unquote`) before
+  checking the filesystem, so query strings, fragments and
+  percent-encoded filenames (e.g. `my%20file.md`) no longer cause
+  false "broken" reports. Also from the Copilot code review.
+
 ## [0.2.0] - 2026-12-10
 
 ### Added
